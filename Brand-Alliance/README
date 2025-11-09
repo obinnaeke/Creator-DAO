@@ -1,0 +1,268 @@
+# Influencer Marketing DAO Smart Contract
+
+A decentralized autonomous organization (DAO) for managing influencer marketing campaigns on the Stacks blockchain. This smart contract enables brands to create campaigns, influencers to apply and deliver content, and community members to participate in governance.
+
+## Overview
+The Influencer Marketing DAO provides a trustless platform where:
+- **Brands** can create and fund marketing campaigns
+- **Influencers** can apply to campaigns and submit deliverables
+- **DAO Members** can stake tokens, vote on proposals, and review campaigns
+- **Community** benefits from transparent, decentralized campaign management
+
+## Features
+
+###  Core Functionality
+- **DAO Membership**: Join by staking STX tokens and earn reputation
+- **Campaign Management**: Create, apply to, and complete marketing campaigns
+- **Governance**: Propose and vote on DAO decisions with stake-weighted voting
+- **Review System**: Rate and review completed campaigns
+- **Treasury Management**: Automated fund handling and distribution
+
+###  Security Features
+- Validated input checks on all functions
+- Role-based access control
+- Campaign status management
+- Anti-double-voting mechanisms
+- Minimum stake requirements
+
+## Contract Architecture
+### Data Structures
+
+#### Members
+```clarity
+{
+  stake: uint,           // Amount staked in microSTX
+  joined-at: uint,       // Block height when joined
+  reputation: uint,      // Earned reputation points
+  is-active: bool        // Active membership status
+}
+```
+
+#### Campaigns
+```clarity
+{
+  creator: principal,              // Brand/campaign creator
+  influencer: (optional principal), // Selected influencer
+  title: (string-ascii 100),       // Campaign title
+  description: (string-ascii 500), // Campaign details
+  budget: uint,                    // Campaign budget in microSTX
+  deadline: uint,                  // Deadline block height
+  status: (string-ascii 20),       // "open", "active", "completed", "cancelled"
+  deliverable-url: (optional string), // Submitted work URL
+  created-at: uint                 // Creation block height
+}
+```
+
+#### Proposals
+```clarity
+{
+  proposer: principal,
+  proposal-type: (string-ascii 50),
+  description: (string-ascii 500),
+  target: (optional principal),
+  amount: (optional uint),
+  yes-votes: uint,
+  no-votes: uint,
+  end-block: uint,
+  executed: bool,
+  created-at: uint
+}
+```
+
+## Functions
+### Public Functions
+
+#### DAO Membership
+
+**`join-dao`**
+```clarity
+(join-dao (stake-amount uint))
+```
+Join the DAO by staking tokens. Minimum stake required.
+- **Parameters**: `stake-amount` - Amount to stake (minimum 1 STX)
+- **Returns**: `(ok true)` on success
+
+**`leave-dao`**
+```clarity
+(leave-dao)
+```
+Leave the DAO and withdraw staked tokens.
+- **Returns**: `(ok stake-amount)` with withdrawn amount
+
+#### Campaign Management
+
+**`create-campaign`**
+```clarity
+(create-campaign (title (string-ascii 100)) 
+                 (description (string-ascii 500)) 
+                 (budget uint) 
+                 (deadline uint))
+```
+Create a new marketing campaign. Requires DAO membership.
+- **Parameters**: 
+  - `title` - Campaign title
+  - `description` - Campaign details
+  - `budget` - Budget in microSTX
+  - `deadline` - Deadline block height
+- **Returns**: `(ok campaign-id)`
+
+**`apply-to-campaign`**
+```clarity
+(apply-to-campaign (campaign-id uint) 
+                   (proposal-text (string-ascii 300)))
+```
+Apply to a campaign as an influencer.
+- **Returns**: `(ok true)` on success
+
+**`accept-application`**
+```clarity
+(accept-application (campaign-id uint) (influencer principal))
+```
+Accept an influencer's application (creator only).
+- **Returns**: `(ok true)` on success
+
+**`submit-deliverable`**
+```clarity
+(submit-deliverable (campaign-id uint) 
+                    (deliverable-url (string-ascii 200)))
+```
+Submit completed campaign work. Triggers automatic payment.
+- **Returns**: `(ok true)` on success
+
+**`cancel-campaign`**
+```clarity
+(cancel-campaign (campaign-id uint))
+```
+Cancel an open campaign (creator only). Refunds budget.
+- **Returns**: `(ok true)` on success
+
+**`review-campaign`**
+```clarity
+(review-campaign (campaign-id uint) 
+                 (rating uint) 
+                 (comment (string-ascii 300)))
+```
+Review a completed campaign (DAO members only).
+- **Parameters**: `rating` - Score from 1-5
+- **Returns**: `(ok true)` on success
+
+#### Governance
+
+**`create-proposal`**
+```clarity
+(create-proposal (proposal-type (string-ascii 50))
+                 (description (string-ascii 500))
+                 (target (optional principal))
+                 (amount (optional uint)))
+```
+Create a governance proposal (DAO members only).
+- **Returns**: `(ok proposal-id)`
+
+**`vote-on-proposal`**
+```clarity
+(vote-on-proposal (proposal-id uint) (vote-yes bool))
+```
+Vote on a proposal. Votes are weighted by stake.
+- **Returns**: `(ok true)` on success
+
+**`execute-proposal`**
+```clarity
+(execute-proposal (proposal-id uint))
+```
+Execute an approved proposal after voting period ends.
+- **Returns**: `(ok true)` on success
+
+#### Admin Functions
+
+**`update-minimum-stake`**
+```clarity
+(update-minimum-stake (new-minimum uint))
+```
+Update minimum stake requirement (contract owner only).
+- **Returns**: `(ok true)` on success
+
+### Read-Only Functions
+
+- `get-member (account principal)` - Get member details
+- `get-campaign (campaign-id uint)` - Get campaign details
+- `get-proposal (proposal-id uint)` - Get proposal details
+- `get-application (campaign-id uint) (influencer principal)` - Get application status
+- `get-vote (proposal-id uint) (voter principal)` - Get vote record
+- `get-review (campaign-id uint) (reviewer principal)` - Get campaign review
+- `get-treasury-balance` - Get current treasury balance
+- `get-member-count` - Get total member count
+- `get-minimum-stake` - Get minimum stake requirement
+- `is-member (account principal)` - Check membership status
+
+## Error Codes
+| Code | Error | Description |
+|------|-------|-------------|
+| u100 | `err-owner-only` | Function restricted to contract owner |
+| u101 | `err-not-found` | Resource not found |
+| u102 | `err-unauthorized` | Unauthorized action |
+| u103 | `err-already-exists` | Resource already exists |
+| u104 | `err-invalid-amount` | Invalid amount provided |
+| u105 | `err-campaign-ended` | Campaign has ended |
+| u106 | `err-campaign-active` | Campaign is still active |
+| u107 | `err-already-voted` | Already voted on proposal |
+| u108 | `err-insufficient-funds` | Insufficient funds |
+| u109 | `err-not-member` | Not a DAO member |
+| u110 | `err-invalid-status` | Invalid status for operation |
+| u111 | `err-invalid-input` | Invalid input provided |
+
+## Usage Examples
+### Joining the DAO
+```clarity
+;; Stake 10 STX to join
+(contract-call? .influencer-dao join-dao u10000000)
+```
+
+### Creating a Campaign
+```clarity
+;; Create a campaign with 5 STX budget
+(contract-call? .influencer-dao create-campaign 
+  "Instagram Marketing Campaign"
+  "Looking for influencer to promote our product on Instagram with 3 posts"
+  u5000000
+  u1000) ;; deadline at block 1000
+```
+
+### Applying to a Campaign
+```clarity
+;; Apply as an influencer
+(contract-call? .influencer-dao apply-to-campaign 
+  u0 ;; campaign-id
+  "I have 50k followers on Instagram and can deliver 3 high-quality posts")
+```
+
+### Submitting Deliverables
+```clarity
+;; Submit completed work
+(contract-call? .influencer-dao submit-deliverable 
+  u0 ;; campaign-id
+  "https://instagram.com/p/campaign-posts")
+```
+
+### Creating a Governance Proposal
+```clarity
+;; Propose a parameter change
+(contract-call? .influencer-dao create-proposal
+  "update-parameters"
+  "Increase minimum stake to 2 STX for quality control"
+  none
+  (some u2000000))
+```
+
+### Voting on a Proposal
+```clarity
+;; Vote yes on proposal
+(contract-call? .influencer-dao vote-on-proposal u0 true)
+```
+
+## Campaign Workflow
+
+1. **Brand creates campaign** → Campaign status: "open"
+2. **Influencers apply** → Applications tracked per campaign
+3. **Brand accepts influencer** → Campaign status: "active"
+4. **Influencer submits deliverable** → Campaign status: "completed" + automatic payment
+5. **Community reviews campaign** → Reputation updates
